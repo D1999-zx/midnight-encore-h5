@@ -13,7 +13,7 @@ const key='cabaret:v1', music=$('#music'), board=$('#board'), modal=$('#modal'),
 let book={won:[false,false],stars:[0,0],reply:[-1,-1],music:true,speed:1},saved=true;
 try{Object.assign(book,JSON.parse(localStorage.getItem(key)||'{}'))}catch{saved=false}
 function save(){try{localStorage.setItem(key,JSON.stringify(book))}catch{saved=false}}
-function bgm(){music.volume=mode==='story'?.24:.32;if(book.music&&!document.hidden&&mode!=='pause'&&mode!=='team'&&mode!=='select')music.play().catch(()=>{});else music.pause()}
+function bgm(){music.volume=mode==='story'?.24:.32;if(!$('#hall').hidden){music.pause();return}if(book.music&&!document.hidden&&mode!=='pause'&&mode!=='team'&&mode!=='select')music.play().catch(()=>{});else music.pause()}
 const cues=['click','chime','win'].map(n=>new Audio('assets/'+n+'.wav'));
 function cue(i){if(!book.music)return;let a=cues[i];a.volume=[.29,.35,.47][i];a.currentTime=0;a.play().catch(()=>{})}
 let G,mode='ready',prev,teamDraft,slot,tipTime=0,portraitTime=0,guide=0,focus=-1,press=null,frameTime=0;
@@ -37,7 +37,7 @@ function waves(){const set=scripts[G.n?1:0][G.wave];
  G.recent=0;if(G.manual&&!G.wave){G.q.forEach(o=>{if(o.at<15&&G.cast[o.r]<0)o.at=15+o.at*.42});G.q.sort((a,b)=>a.at-b.at)}G.spawned=0;G.total=G.q.length;G.time=0;G.earned=false;G.lightTime=0;G.stop=0;G.support=.38;G.wall=[0,0,0];G.pulse=0;G.foes=[];G.casualties=0;
 }
 function spawn(o){
- const [life,speed,size]=eTypes[o.t],wave=G.wave;
+ const [life,speed,size]=eTypes[o.t],wave=G.wave; if(o.t==='b')announce('boss');
  let hp=life*(G.n?[.78,.87,.91][wave]:[.90,.93,1.01][wave]);
  if(G.manual&&!G.wave&&o.at<15)hp*=.66;
  if(G.manual&&G.n&&G.wave===2)hp*=.94;
@@ -90,6 +90,10 @@ function castLight(r){
  }
  G.lamp=r;G.recent=0;G.lightTime=0;G.pulse=.4;
  const target=side(r)[0];
+ const crisis=target&&(target.x-19)/target.speed<2.8&&G.stop<=0;
+ if(crisis)announce('save',G.cast[r]>=0?G.cast[r]:chief(),r);
+ else if(filled)announce('full',G.cast[old],old);
+ else if(G.cast[r]>=0)announce('light',G.cast[r],r);
  if(G.stop<=0&&target){target.freeze=target.t==='b'?.35:1;G.stop=5;flash(r,'定身', '#fff1b5',Math.max(46,target.x-5))}
  
  if(filled&&had&&G.earned&&portraitTime<=0)pose(false);
@@ -122,14 +126,17 @@ function tick(dt){
   o.hit-=dt;o.slow-=dt;o.freeze-=dt;
   if(o.freeze<=0){o.stride=(o.stride||0)+dt*(o.slow>0?6:o.t==='f'?16:10);o.x-=dt*o.speed*(o.slow>0?.53:1);
    if(G.wall[o.r]>0&&o.t!=='b')o.x=Math.max(o.x,32)}
+  if(!o.warned&&o.x>19&&(o.x-19)/o.speed<2.55&&o.freeze<=0&&!(G.wall[o.r]>0&&o.t!=='b')){
+   o.warned=true;announce('danger',G.cast[o.r]>=0?G.cast[o.r]:chief(),o.r)
+  }
   if(o.x<=19){G.life=Math.max(0,G.life-(o.t==='b'?3:1));o.hp=0;o.fall=1;
    flash(o.r,o.t==='b'?'首领越线':'−1 ♥','#ff8791',30);
-   if(G.life===0){lost();return}}
+   if(G.life===0){lost();return}announce('hit')}
  }
  G.foes=G.foes.filter(o=>o.fall<.26);
  if(!G.q.length&&!G.foes.length){
   if(G.wave===2){win();return}
-  mode='break';G.delay=5;G.lightTime=0;G.recent=0;G.wall=[0,0,0];points=[];trails=[];ink=[];focus=-1;markLanes();$('#go').hidden=false;$('#go').textContent='继续 5';
+  mode='break';announce('break');G.delay=5;G.lightTime=0;G.recent=0;G.wall=[0,0,0];points=[];trails=[];ink=[];focus=-1;markLanes();$('#go').hidden=false;$('#go').textContent='继续 5';
   say('第 '+(G.wave+1)+' 波守住了，下一波'+(G.wave===1?(G.n?'中路':'下路')+'有首领':'会有疾行客'),4);
   hud();showCards();return;
  }
@@ -149,7 +156,7 @@ function markLanes(){
 }
 function hearts(){return [0,1,2].map(i=>'<svg viewBox="0 0 24 24" class="'+(i>=G.life?'lost':'')+'"><path d="M12 21 C10 19 1 13 1 7.6 C1 1 8 .1 12 5.2 C16 .1 23 1 23 7.6 C23 13 14 19 12 21Z" fill="#f62c47" stroke="#ffb198" stroke-width="1.3"/></svg>').join('')}
 function hud(){
- const ready=mode==='ready',br=mode==='break',r=G.lamp;
+ const ready=mode==='ready',br=mode==='break',r=G.lamp;$('#reel').hidden=!ready;
  let set=(q,h)=>{if($(q)._html!==h){$(q)._html=h;$(q).innerHTML=h}};
  set('#lives',hearts());set('#chapter',(G.n===2?'返 场':'第 '+(G.n+1)+' 夜')+'<em>'+(G.wave+1)+' / 3</em>');
  set('#star',names[G.n===1?4:3]+[1,2,3].map(i=>'<b class="'+(i<=G.stars?'on':'')+'"></b>').join(''));
@@ -245,7 +252,7 @@ function draw(){
 let last=0,acc=0;
 function frame(t){
  let dt=Math.min(.14,(t-last)/1000);last=t;
- if(modal.hidden){
+ if(modal.hidden&&hall.hidden){
  if(tipTime>0&&(tipTime-=dt)<=0)say('',0);
  if(portraitTime>0&&(portraitTime-=dt)<=0&&G.stars<3)$('#pose').classList.remove('active');
  if(mode==='play'||mode==='break'){
@@ -259,7 +266,7 @@ function frame(t){
  requestAnimationFrame(frame)
 }
 function reset(n=0,manual=false,team){
- mode='ready';focus=-1;guide=0;acc=0;press=null;trails=[];ink=[];points=[];tipTime=0;portraitTime=0;
+ stopVoice();cooldowns.clear();mode='ready';focus=-1;guide=0;acc=0;press=null;trails=[];ink=[];points=[];tipTime=0;portraitTime=0;
  let lineup=team||[0,n===0?1:n===1?3:4,2];
  G={n,wave:0,manual,team:lineup.slice(),cast:manual?[-1,-1,-1]:lineup.slice(),up:[0,0,0],cd:[0,.1,.3],hits:[0,0,0],wallet:manual?90:70,lamp:1,life:3,kills:0,combos:0,stars:0,saved:false,preview:true,totalTime:0};
  waves();modal.hidden=true;modal.innerHTML='';
@@ -269,30 +276,30 @@ function reset(n=0,manual=false,team){
 }
 function begin(){
  if(G.manual&&!G.cast.some(i=>i>=0)){say('请先选择下方角色，点一路上阵');return}
- if(G.manual)waves();mode='play';G.preview=false;bgm();if(!G.n)say('点亮一路，照满 3 秒后移灯释放技能',3);
+ if(G.manual)waves();mode='play';G.preview=false;bgm();announce('start');if(!G.n)say('点亮一路，照满 3 秒后移灯释放技能',3);
  else if(G.n===1)say(G.cast.includes(3)?['沈绯  ·  那句话，我还想再听一遍。','沈绯  ·  这次我离你近一点。'][book.reply[0]]||'沈绯  ·  今晚换我帮你守。':'洛镜  ·  我会复制灯下的招式。',3);
  else say(['洛镜  ·  别闹，我还会紧张呢。','洛镜  ·  我比镜子更早看见你。'][book.reply[1]]||'洛镜  ·  再来一场，这次我也上阵。',3);
  tick(1/60);hud()
 }
-function continueWave(){G.wave++;waves();mode='play';focus=-1;markLanes();hud();say('第 '+(G.wave+1)+' 波  ·  '+(G.wave===2?'守住最后一曲':'当心疾行客'),2)}
+function continueWave(){announce('wave');G.wave++;waves();mode='play';focus=-1;markLanes();hud();say('第 '+(G.wave+1)+' 波  ·  '+(G.wave===2?'守住最后一曲':'当心疾行客'),2)}
 function routeLane(r){
  if(focus>=0){deploy(focus,r);return}
  if(mode==='ready'){G.lamp=r;markLanes();begin()}
  else if(mode==='play'){castLight(r)}
  else if(mode==='break'){G.lamp=r;G.lightTime=0;markLanes()}
 }
-function spend(i){let val=cost(i);if(G.wallet+.001<val){say('还差 '+Math.ceil(val-G.wallet)+' 张票'+(mode==='ready'?'，开演后自动赚票':'，每秒增加 2 张'));return false}G.wallet=Math.max(0,G.wallet-val);return true}
+function spend(i){let val=cost(i);if(G.wallet+.001<val){announce('cost');say('还差 '+Math.ceil(val-G.wallet)+' 张票'+(mode==='ready'?'，开演后自动赚票':'，每秒增加 2 张'));return false}G.wallet=Math.max(0,G.wallet-val);return true}
 function deploy(k,r){
  const i=G.team[k],a=G.cast.indexOf(i);
  if(a>=0){
   if(a===r){focus=-1;markLanes();hud();return}
   if(mode==='play'){say('波间可以换位，战斗中点卡强化');return}
   for(let arr of [G.cast,G.up,G.cd,G.hits])[arr[r],arr[a]]=[arr[a],arr[r]];
-  say(names[i]+'已换到'+lanes[r])
+  announce('shift',i);say(names[i]+'已换到'+lanes[r])
  }else{
   if(G.cast[r]>=0){say('这里已有守卫，请点空位');return}
   if(!spend(i))return;
-  G.cast[r]=i;cue(0);say(names[i]+'已上阵，'+lanes[r]+'交给她')
+  G.cast[r]=i;cue(0);announce('deploy',i);say(names[i]+'已上阵，'+lanes[r]+'交给她')
  }
  focus=-1;markLanes();hud()
 }
@@ -305,24 +312,25 @@ function tapCard(k){
   else{focus=k;say('请点空位，安排'+names[i]+'上场')}
  }else{
   focus=-1;
-  if(G.up[r]>=2){say(names[i]+'已满级  ·  '+chars[i][2]);return}
+  if(G.up[r]>=2){announce('max',i);say(names[i]+'已满级  ·  '+chars[i][2]);return}
   if(!spend(i))return;
-  G.up[r]++;cue(1);spark(r,21,chars[i][6],18);say(names[i]+'  ·  '+chars[i][2]+'强化至 '+(G.up[r]+1)+' 级')
+  G.up[r]++;cue(1);announce('upgrade',i);spark(r,21,chars[i][6],18);say(names[i]+'  ·  '+chars[i][2]+'强化至 '+(G.up[r]+1)+' 级')
  }
  markLanes();hud()
 }
-function close(){mode=prev;modal.hidden=true;modal.innerHTML='';press=null;bgm();markLanes();hud();draw()}
+function close(){stopVoice();mode=prev;modal.hidden=true;modal.innerHTML='';press=null;bgm();markLanes();hud();draw()}
 const btn=(a,label,gold=false)=>'<button class="act '+(gold?'gold':'sub')+'" data-do="'+a+'">'+label+'</button>';
 const textBtn=(a,label)=>'<button class="text" data-do="'+a+'">'+label+'</button>';
 const cross='<button class="close" data-do="back" aria-label="返回">×</button>';
 let returnScene=null;
 function panel(kind,html){
+ stopVoice();
  if(!modal.hidden&&['lost','win','story'].includes(mode)){prev=mode;returnScene=modal.innerHTML}
  if(modal.hidden){prev=mode;press=null;focus=-1;markLanes()}
  mode=kind;modal.hidden=false;modal.innerHTML='<div class="panel">'+cross+html+'</div>';bgm()
 }
 function pause(){
- panel('pause','<div class="kicker">今 夜 不 谢 幕</div><h2>'+actNames[G.n]+' · 暂停</h2><div class="rules"><p><strong>追光</strong>点任一路转灯，主角支援这一路。每隔 5 秒可定住新路领头的敌人。</p><p><strong>返场</strong>照满 3 秒再移走，原路守卫放技能。每波首次对敌返场，点亮一颗菱形。</p><p><strong>强化</strong>每秒得 2 张票。点卡强化两次，波间拖动角色卡可换路。首领越线直接落败。</p></div>'+btn('back','继续演出',true)+'<div class="pair">'+btn('audio',book.music?'声音 · 开':'声音 · 关')+btn('info','守卫技能')+'</div><div class="pair">'+btn('again','本夜重来')+btn('select','选择夜场')+'</div>')
+ panel('pause','<div class="kicker">今 夜 不 谢 幕</div><h2>'+actNames[G.n]+' · 暂停</h2><div class="rules"><p><strong>追光</strong>点任一路转灯，主角支援这一路。每隔 5 秒可定住新路领头的敌人。</p><p><strong>返场</strong>照满 3 秒再移走，原路守卫放技能。每波首次对敌返场，点亮一颗菱形。</p><p><strong>强化</strong>每秒得 2 张票。点卡强化两次，波间拖动角色卡可换路。首领越线直接落败。</p></div>'+btn('back','继续演出',true)+'<div class="pair pauseControls">'+btn('audio',book.music?'配乐音效 · 开':'配乐音效 · 关')+btn('talk',book.voice?'语音 · 开':'语音 · 关')+btn('info','守卫技能')+'</div><button id="voiceCheck" data-do="listen">试听语音</button><div class="pair">'+btn('again','本夜重来')+btn('select','选择夜场')+'</div>');voiceStatus()
 }
 function info(){
  panel('info','<div class="kicker">守 卫 手 册</div><h2>'+actNames[G.n]+'</h2><div class="rules">'+G.team.map(i=>'<p><strong>'+names[i]+' · '+chars[i][2]+'</strong>'+chars[i][3]+'</p>').join('')+'<p><strong>追光支援</strong>'+(G.n===1?'洛镜会复制灯下守卫的普通攻击。':'沈绯周期性唱出声浪，击退灯下的敌人。')+'</p></div>'+btn('back','返回战场',true)+btn('pause','暂停与设置'))
@@ -338,20 +346,21 @@ function team(start=true){
  panel('team','<div class="kicker">上 路　·　中 路　·　下 路</div><h2>调整阵容</h2><p>先点一路，再从下方选择守卫。</p><div class="slots">'+teamDraft.map((i,k)=>'<button class="slot '+(slot===k?'picked':'')+'" data-do="slot'+k+'">'+(i<0?'空位':'<img src="'+actor(i)+'" alt="">')+'<span>'+lanes[k]+(i>=0?' · '+names[i]:'')+'</span></button>').join('')+'</div><div class="castList">'+list.map(i=>'<button class="castBox '+(i===4?'alt ':'')+(teamDraft.includes(i)?'active':'')+'" data-do="pick'+i+'"><img src="'+face(i)+'" alt=""><span>'+names[i]+'</span></button>').join('')+'</div><div class="detail">'+(id<0?'选择已部署的守卫来换位':chars[id][2]+' · '+chars[id][3])+'</div>'+btn('lineup',staged?'确认换位':'确认阵容',true)+(staged?'':textBtn('manual','手动部署 · 90 张票开局'))+textBtn('info','查看技能'))
 }
 function select(){
- panel('select','<div class="kicker">今 夜 不 谢 幕</div><h2>剧院节目单</h2>'+[0,1,2].map((n)=>'<button class="banner" style="--pic:url('+art(['lead0','lead1','look3'][n])+')" data-do="night'+n+'"><div><b>'+(n<2?'0'+(n+1)+'　':'')+actNames[n]+'</b><small>'+(n===2?book.won[1]?'洛镜加入守卫阵容':'第二夜首胜后开放':book.won[n]?('已招募'+names[n+3]+'　'+'◆'.repeat(book.stars[n])):n?'洛镜 · 可直接试演':'沈绯 · 首胜加入')+'</small></div></button>').join('')+'<div class="pair">'+(book.won[0]?btn('story0','灯光间重温'):'')+(book.won[1]?btn('story1','镜中重温'):'')+'</div>'+btn('back','返回',true))
+ panel('select','<div class="kicker">今 夜 不 谢 幕</div><h2>剧院节目单</h2>'+[0,1,2].map((n)=>'<button class="banner" style="--pic:url('+art(['lead0','lead1','look3'][n])+')" data-do="night'+n+'"><div><b>'+(n<2?'0'+(n+1)+'　':'')+actNames[n]+'</b><small>'+(n===2?book.won[1]?'洛镜加入守卫阵容':'第二夜首胜后开放':book.won[n]?('已招募'+names[n+3]+'　'+'◆'.repeat(book.stars[n])):n?'洛镜 · 可直接试演':'沈绯 · 首胜加入')+'</small></div></button>').join('')+'<div class="pair">'+(book.won[0]?btn('story0','灯光间重温'):'')+(book.won[1]?btn('story1','镜中重温'):'')+'</div>'+'<button class="hallLink sub" data-do="hall">打开私人放映厅</button>'+btn('back','返回',true))
 }
 function scene(kind,photo,html,extra=''){
+ stopVoice();
  mode=kind;modal.hidden=false;modal.innerHTML='<div class="scene '+kind+'"><div class="painting" style="--art:url('+art(photo)+')"></div>'+extra+'<div class="sceneBody">'+html+'</div></div>';bgm()
 }
 function lost(){
  $('#lives').innerHTML=hearts();$('#lives')._html='';
- scene('lost',G.n===1?'lead1':'lead0','<div class="kicker">'+actNames[G.n]+'　/　第 '+(G.wave+1)+' 波</div><h2 class="big">灯光熄灭</h2><p>已击退 '+G.kills+' 位白面客。'+(G.wave===2?'首领越线会失去三颗心，集中追光掩护首领所在的一路。':'优先照顾快要越线的敌人。照满三秒再移灯，会触发原路的返场技。')+'</p>'+btn('again','原阵容重试',true)+btn('rearrange','调整阵容')+textBtn('select','选择夜场'))
+ scene('lost',G.n===1?'emotes/large2':'emotes/large0','<div class="kicker">'+actNames[G.n]+'　/　第 '+(G.wave+1)+' 波</div><h2 class="big">灯光熄灭</h2><p>已击退 '+G.kills+' 位白面客。'+(G.wave===2?'首领越线会失去三颗心，集中追光掩护首领所在的一路。':'优先照顾快要越线的敌人。照满三秒再移灯，会触发原路的返场技。')+'</p>'+btn('again','原阵容重试',true)+btn('rearrange','调整阵容')+textBtn('select','选择夜场'));endLine(false)
 }
 function win(){cue(2);
  const n=G.n,first=!book.won[n];
  if(n<2){book.won[n]=true;book.stars[n]=Math.max(book.stars[n],G.stars);save()}
  const title=n===2?'返场成功':names[n+3]+(first?'加入阵容':'再次谢幕');
- scene('win',n?'look3':'look1','<div class="kicker">'+actNames[n]+'　 '+('◆'.repeat(G.stars)+'◇'.repeat(3-G.stars))+'</div><h2 class="big">'+title+'</h2><p>击退 '+G.kills+' 人　·　返场 '+G.combos+' 次　·　剩余 '+G.life+' 颗心</p><p>'+(n===0?'“明天换我守在台下。现在，能为我留一盏灯吗？”':n===1?'“镜子记得今晚所有的光。你想知道我记住了什么吗？”':'“散场了。还想再看一次我们的演出吗？”')+'</p>'+(saved?'':'<small class="tiny">浏览器未开放存储，进度仅在本页有效。</small>')+(n<2?btn('story'+n,n?'走进化妆间':'赴约 · 最后一盏灯',true)+btn('next',n?'试用洛镜 · 自由返场':'带沈绯进入第二夜'):btn('again','再演一场',true))+textBtn('select','选择夜场'))
+ scene('win',n===1?'look3':'look1','<div class="kicker">'+actNames[n]+'　 '+('◆'.repeat(G.stars)+'◇'.repeat(3-G.stars))+'</div><h2 class="big">'+title+'</h2><p>击退 '+G.kills+' 人　·　返场 '+G.combos+' 次　·　剩余 '+G.life+' 颗心</p><p>'+(n===0?'“明天换我守在台下。现在，能为我留一盏灯吗？”':n===1?'“镜子记得今晚所有的光。你想知道我记住了什么吗？”':'“散场了。还想再看一次我们的演出吗？”')+'</p>'+(saved?'':'<small class="tiny">浏览器未开放存储，进度仅在本页有效。</small>')+(n<2?btn('story'+n,n?'走进化妆间':'赴约 · 最后一盏灯',true)+btn('next',n?'试用洛镜 · 自由返场':'带沈绯进入第二夜'):btn('again','再演一场',true))+btn('hall',n===2?'私人放映厅':(first?'新解锁 · ':'回看 · ')+(n===0?'四人影片':'洛镜影片')+'　›')+textBtn('select','选择夜场'));endLine(true)
 }
 let storyN=0;
 function story(n,answer=-1){
@@ -374,6 +383,9 @@ function dispatch(a){
  if(a.startsWith('story')){story(+a.slice(-1));return}
  if(a.startsWith('choice')){story(storyN,+a.slice(-1));return}
  switch(a){
+ case 'hall':showLibrary(chief());break;
+ case 'listen':if(!book.voice){book.voice=true;save();pause()}speakLine(chief(),chief()===3?'灯光师，听得见我吗？':'你听，镜子也有声音。',true);break;
+ case 'talk':book.voice=!book.voice;save();pause();if(book.voice)speakLine(chief(),'语音已开启。',true);break;
  case 'lineup':
   if(prev==='break'){
    let order=teamDraft.map(i=>G.cast.indexOf(i));for(let key of ['up','hits','cd'])G[key]=order.map(j=>G[key][j]);
@@ -415,18 +427,22 @@ for(let r=0;r<3;r++){
  const bell=document.createElement('i');bell.hidden=true;bell.style.top=(r*100/3+2)+'%';$('#bells').append(bell)
 }
 function entry(){
+ if(!hall.hidden)leaveLibrary(false);
  const hash=location.hash.slice(1);
  reset(hash==='night2'||hash==='story2'?1:hash==='encore'&&book.won[1]?2:0);
+ if(/^films(?:\/[0-4](?:\/(?:solo|interactive))?)?$/.test(hash)){
+ const [,who,what]=hash.split('/');showLibrary(who?+who:3,what==='interactive'?1:0)
+ }
  if(hash==='team')team();if(hash==='story1'||hash==='story2')story(Number(hash.at(-1))-1);
  if(hash==='select'||hash==='encore'&&!book.won[1])select()
 }
 window.addEventListener('hashchange',entry);
 window.addEventListener('keydown',e=>{
- if(e.repeat)return;
+ if(e.repeat)return;if(!hall.hidden){if(e.key==='Escape'){if(liveVid)showLibrary(currentFilm,currentMode);else leaveLibrary()}return}
  if(e.key==='Escape'){if(modal.hidden)pause();else if($('.close'))dispatch('back');return}
  if(!modal.hidden)return;if('123'.includes(e.key))routeLane(+e.key-1);
  if(e.key===' '&&document.activeElement===document.body){e.preventDefault();if(mode==='play')pause();else $('#go').click()}
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(mode==='play'||mode==='break'))pause();bgm()});
-new ResizeObserver(fit).observe(board);fit();entry();requestAnimationFrame(frame);
+new ResizeObserver(fit).observe(board);fit();
 for(let i=0;i<6;i++)for(const src of [actor(i),i<4?art('look'+i):art('lead'+(i-4))]){let im=new Image();im.src=src}

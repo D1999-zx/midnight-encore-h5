@@ -4,7 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>今夜不谢幕 · 红山茶与镜中人</title>
 <meta name="theme-color" content="#170d18">
-<link rel="stylesheet" href="stage.css">
+<link rel="stylesheet" href="stage.css?v=11">
+<link rel="stylesheet" href="encore.css?v=11">
 </head>
 <body>
 <main id="game" aria-label="今夜不谢幕">
@@ -16,6 +17,8 @@
  <div class="heroFoot"><div id="star"></div><div id="message" role="status"></div>
  <button id="go">开演 <span>▶</span></button></div>
  <div id="subtitle"></div>
+ <button id="reel" aria-label="放映厅"></button>
+ <div id="reaction" hidden aria-live="polite"></div>
 </section>
 <section id="board" aria-label="三路战场">
  <div id="rows"></div><canvas id="fx" aria-hidden="true"></canvas><div id="bells"></div>
@@ -25,7 +28,10 @@
  <div id="cards"></div>
 </section>
 <section id="modal" hidden></section>
+<section id="hall" hidden aria-label="私人放映厅"></section>
 </main>
 <audio id="music" preload="auto" src="assets/jazz.wav" loop></audio>
-<script src="play.js"></script>
+<script src="play.js?v=11"></script>
+<script src="encore.js?v=11"></script>
+<script>entry();requestAnimationFrame(frame);</script>
 </body></html>
