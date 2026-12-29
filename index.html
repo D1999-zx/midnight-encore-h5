@@ -4,8 +4,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>今夜不谢幕 · 红山茶与镜中人</title>
 <meta name="theme-color" content="#170d18">
-<link rel="stylesheet" href="stage.css?v=11">
-<link rel="stylesheet" href="encore.css?v=11b">
+<link rel="stylesheet" href="stage.css?v=12">
+<link rel="stylesheet" href="encore.css?v=12">
 </head>
 <body>
 <main id="game" aria-label="今夜不谢幕">
@@ -17,6 +17,7 @@
  <div class="heroFoot"><div id="star"></div><div id="message" role="status"></div>
  <button id="go">开演 <span>▶</span></button></div>
  <div id="subtitle"></div>
+ <button id="skipNight" title="演示跳关，直接查看结算" aria-label="跳过本关"><svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><path d="M3 4q0-1 1-.5L13 10l-9 6.5q-1 .5-1-.5z"/><rect x="14.5" y="3.25" width="2.5" height="13.5" rx="1.25"/></svg>跳过本关</button>
  <button id="reel" aria-label="放映厅"></button>
  <div id="reaction" hidden aria-live="polite"></div>
 </section>
@@ -31,7 +32,7 @@
 <section id="hall" hidden aria-label="私人放映厅"></section>
 </main>
 <audio id="music" preload="auto" src="assets/jazz.wav" loop></audio>
-<script src="play.js?v=11"></script>
-<script src="encore.js?v=11b"></script>
+<script src="play.js?v=12"></script>
+<script src="encore.js?v=12"></script>
 <script>entry();requestAnimationFrame(frame);</script>
 </body></html>

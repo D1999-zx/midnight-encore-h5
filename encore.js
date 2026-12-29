@@ -92,8 +92,9 @@ function prepVoice(){
  for(let i=0;i<5;i++)for(let e=0;e<3;e++)new Image().src=emote(i,e)
 }
 let currentFilm=3,currentMode=0,liveVid=null,loadedK=0,filmTicket=0;
-const unlocked=i=>book.won[i===4?1:0];
-const seen=(i,k)=>!!(book.cuts[i]&(1<<k));
+const filmNight=i=>i===4?1:0;
+const unlocked=i=>accessible(filmNight(i));
+const seen=(i,k)=>!!(progressFor(filmNight(i)).cuts[i]&(1<<k));
 const filmIcon='<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 4v16M18 4v16M2 9h4m-4 6h4M18 9h4m-4 6h4"/><path fill="currentColor" stroke="none" d="m10 8 6 4-6 4z"/></svg>';
 function teardownFilm(){
  filmTicket++;
@@ -109,7 +110,7 @@ function showLibrary(i=currentFilm,k=0){
  '<div class="shelfBottom"><div class="viewSwitch">'+['个人短片','互动视频'].map((s,j)=>'<button data-film="tab'+j+'" class="'+(k===j?'active':'')+'">'+s+'</button>').join('')+'</div>'+
  '<div class="filmCast">'+[3,0,1,2,4].map(a=>'<button data-film="cast'+a+'" class="'+(i===a?'active':'')+'"><img src="'+poster(a,1)+'" style="background:center 14%/cover url('+preview(a,1)+')" alt="">'+(unlocked(a)?'':'<i>未解锁</i>')+'<span>'+names[a]+'</span></button>').join('')+'</div>'+
  '<button data-film="'+(yes?'play'+k:'unlock')+'" class="gold act">'+(yes?(k?'▶　进入互动':'▶　播放短片'):'前往第'+(i===4?'二':'一')+'夜解锁　›')+'</button>'+
- '<div class="hint">'+(yes?(k?'剧情停下后，请选择你的回应':'轻触角色头像切换影片'):'已通关的记录保存在当前浏览器中')+'</div></div></div>'
+ '<div class="hint">'+(yes?(demo.active[filmNight(i)]?'演示中 · 收藏仅在本次演示有效':k?'剧情停下后，请选择你的回应':'轻触角色头像切换影片'):'也可在开场点「跳过本关」演示')+'</div></div></div>'
 }
 function leaveLibrary(clearPath=true){
  teardownFilm();hall.hidden=true;hall.innerHTML='';$('#game').classList.remove('screening');
@@ -141,7 +142,7 @@ function displayFilm(i,k){
  v.onloadedmetadata=update;v.ontimeupdate=update;v.onplaying=()=>{hideWait();if(check()){over.hidden=true;running.textContent='Ⅱ'}};v.onpause=stopped;v.onerror=error;
  progress.oninput=()=>{if(isFinite(v.duration))v.currentTime=v.duration*progress.value/1000;update()};
  v.onended=()=>{
-  if(!check())return;hideWait();book.cuts[i]|=1<<k;save();over.hidden=true;read.hidden=true;choice.hidden=false;
+  if(!check())return;hideWait();const log=progressFor(filmNight(i));log.cuts[i]|=1<<k;saveLog(log);over.hidden=true;read.hidden=true;choice.hidden=false;
   const action=(label,a,primary=false)=>'<button data-film="'+a+'" class="act '+(primary?'gold':'sub')+'">'+label+'</button>';
   choice.innerHTML=(k===1?'<p>'+cap[1]+'</p><div class="pair">'+d[2].map((s,j)=>action(s+(seen(i,j+2)?' ✓':''),'play'+(j+2),!j)).join('')+'</div>':
    '<p>'+(k===0?'个人短片 · 已看完':'结局已收藏　'+(+seen(i,2)+ +seen(i,3))+' / 2')+'</p>'+action(k===0?'进入互动 · '+d[1]:'试试另一个结局','play'+(k===0?1:5-k),true))+

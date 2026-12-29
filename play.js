@@ -13,6 +13,42 @@ const key='cabaret:v1', music=$('#music'), board=$('#board'), modal=$('#modal'),
 let book={won:[false,false],stars:[0,0],reply:[-1,-1],music:true,speed:1},saved=true;
 try{Object.assign(book,JSON.parse(localStorage.getItem(key)||'{}'))}catch{saved=false}
 function save(){try{localStorage.setItem(key,JSON.stringify(book))}catch{saved=false}}
+// Skipping grants a preview in this tab, never a scored win.
+const demoKey=key+':demo';
+const blankDemo=()=>({active:[false,false],cuts:[0,0,0,0,0],reply:[-1,-1]});
+let demo=blankDemo();
+try{
+ const prior=JSON.parse(sessionStorage.getItem(demoKey));
+ if(prior?.active?.length===2&&prior?.cuts?.length===5&&prior?.reply?.length===2)demo=prior
+}catch{}
+const accessible=n=>book.won[n]||demo.active[n];
+const progressFor=n=>demo.active[n]?demo:book;
+function saveDemo(){
+ try{if(demo.active.some(Boolean))sessionStorage.setItem(demoKey,JSON.stringify(demo));else sessionStorage.removeItem(demoKey)}catch{}
+}
+function saveLog(log){if(log===demo)saveDemo();else save()}
+function previewNight(n){
+ if(n>=2||demo.active[n])return;
+ demo.active[n]=true;demo.reply[n]=book.reply[n];
+ for(let i=0;i<5;i++)if(filmNight(i)===n)demo.cuts[i]=book.cuts[i];
+ saveDemo()
+}
+function leaveDemo(){
+ demo=blankDemo();saveDemo();returnScene=null;
+ try{history.replaceState(null,'',location.href.split('#')[0])}catch{}
+ reset(0);say('演示已结束，已恢复正式记录',2.5)
+}
+function skipNight(){
+ if(!hall.hidden||!['ready','play','break','pause','lost'].includes(mode))return;
+ const n=G.n;
+ previewNight(n);press=null;focus=-1;acc=0;guide=0;returnScene=null;
+ const title=n===2?'自由返场结束':names[n+3]+'加入阵容';
+ const summary=n===0?'可体验四人影片与沈绯邀约':n===1?'可体验洛镜影片、邀约与自由返场':'可回看已开放的影片';
+ const films=n===0?'观看四人影片':n===1?(accessible(0)?'观看全部五人影片':'观看洛镜影片'):'私人放映厅';
+ const actions=n<2?btn('story'+n,n?'走进化妆间':'赴约 · 最后一盏灯')+btn('next',n?'试用洛镜 · 自由返场':'带沈绯进入第二夜'):btn('again','再演一场');
+ scene('win',n===1?'look3':'look1','<div class="demoTag">演示跳关 · '+actNames[n]+'</div><h2 class="big">'+title+'</h2><p>'+summary+'</p><p class="demoNote">本次跳过不计入通关成绩</p>'+btn('hall',films+'　›',true)+actions+textBtn('select','选择夜场'));
+ endLine(true)
+}
 function bgm(){music.volume=mode==='story'?.24:.32;if(!$('#hall').hidden){music.pause();return}if(book.music&&!document.hidden&&mode!=='pause'&&mode!=='team'&&mode!=='select')music.play().catch(()=>{});else music.pause()}
 const cues=['click','chime','win'].map(n=>new Audio('assets/'+n+'.wav'));
 function cue(i){if(!book.music)return;let a=cues[i];a.volume=[.29,.35,.47][i];a.currentTime=0;a.play().catch(()=>{})}
@@ -277,8 +313,8 @@ function reset(n=0,manual=false,team){
 function begin(){
  if(G.manual&&!G.cast.some(i=>i>=0)){say('请先选择下方角色，点一路上阵');return}
  if(G.manual)waves();mode='play';G.preview=false;bgm();announce('start');if(!G.n)say('点亮一路，照满 3 秒后移灯释放技能',3);
- else if(G.n===1)say(G.cast.includes(3)?['沈绯  ·  那句话，我还想再听一遍。','沈绯  ·  这次我离你近一点。'][book.reply[0]]||'沈绯  ·  今晚换我帮你守。':'洛镜  ·  我会复制灯下的招式。',3);
- else say(['洛镜  ·  别闹，我还会紧张呢。','洛镜  ·  我比镜子更早看见你。'][book.reply[1]]||'洛镜  ·  再来一场，这次我也上阵。',3);
+ else if(G.n===1)say(G.cast.includes(3)?['沈绯  ·  那句话，我还想再听一遍。','沈绯  ·  这次我离你近一点。'][progressFor(0).reply[0]]||'沈绯  ·  今晚换我帮你守。':'洛镜  ·  我会复制灯下的招式。',3);
+ else say(['洛镜  ·  别闹，我还会紧张呢。','洛镜  ·  我比镜子更早看见你。'][progressFor(1).reply[1]]||'洛镜  ·  再来一场，这次我也上阵。',3);
  tick(1/60);hud()
 }
 function continueWave(){announce('wave');G.wave++;waves();mode='play';focus=-1;markLanes();hud();say('第 '+(G.wave+1)+' 波  ·  '+(G.wave===2?'守住最后一曲':'当心疾行客'),2)}
@@ -330,12 +366,12 @@ function panel(kind,html){
  mode=kind;modal.hidden=false;modal.innerHTML='<div class="panel">'+cross+html+'</div>';bgm()
 }
 function pause(){
- panel('pause','<div class="kicker">今 夜 不 谢 幕</div><h2>'+actNames[G.n]+' · 暂停</h2><div class="rules"><p><strong>追光</strong>点任一路转灯，主角支援这一路。每隔 5 秒可定住新路领头的敌人。</p><p><strong>返场</strong>照满 3 秒再移走，原路守卫放技能。每波首次对敌返场，点亮一颗菱形。</p><p><strong>强化</strong>每秒得 2 张票。点卡强化两次，波间拖动角色卡可换路。首领越线直接落败。</p></div>'+btn('back','继续演出',true)+'<div class="pair pauseControls">'+btn('audio',book.music?'配乐音效 · 开':'配乐音效 · 关')+btn('talk',book.voice?'语音 · 开':'语音 · 关')+btn('info','守卫技能')+'</div><button id="voiceCheck" data-do="listen">试听语音</button><div class="pair">'+btn('again','本夜重来')+btn('select','选择夜场')+'</div>');voiceStatus()
+ panel('pause','<div class="kicker">今 夜 不 谢 幕</div><h2>'+actNames[G.n]+' · 暂停</h2><div class="rules"><p><strong>追光</strong>点任一路转灯，主角支援这一路。每隔 5 秒可定住新路领头的敌人。</p><p><strong>返场</strong>照满 3 秒再移走，原路守卫放技能。每波首次对敌返场，点亮一颗菱形。</p><p><strong>强化</strong>每秒得 2 张票。点卡强化两次，波间拖动角色卡可换路。首领越线直接落败。</p></div>'+btn('back','继续演出',true)+'<div class="pair pauseControls">'+btn('audio',book.music?'配乐音效 · 开':'配乐音效 · 关')+btn('talk',book.voice?'语音 · 开':'语音 · 关')+btn('info','守卫技能')+'</div><button id="voiceCheck" data-do="listen">试听语音</button><div class="pair">'+btn('again','本夜重来')+btn('select','选择夜场')+'</div><button class="act sub skipRow" data-do="skipNight">跳过本关 <small>演示用 · 不计成绩</small></button>');voiceStatus()
 }
 function info(){
  panel('info','<div class="kicker">守 卫 手 册</div><h2>'+actNames[G.n]+'</h2><div class="rules">'+G.team.map(i=>'<p><strong>'+names[i]+' · '+chars[i][2]+'</strong>'+chars[i][3]+'</p>').join('')+'<p><strong>追光支援</strong>'+(G.n===1?'洛镜会复制灯下守卫的普通攻击。':'沈绯周期性唱出声浪，击退灯下的敌人。')+'</p></div>'+btn('back','返回战场',true)+btn('pause','暂停与设置'))
 }
-function pool(){return [0,1,2,...(book.won[0]||G.n?[3]:[]),...(book.won[1]||G.n===2?[4]:[])].filter(i=>i!==(G.n===1?4:3))}
+function pool(){return [0,1,2,...(accessible(0)||G.n?[3]:[]),...(accessible(1)||G.n===2?[4]:[])].filter(i=>i!==(G.n===1?4:3))}
 function team(start=true){
  if(mode==='play'){info();return}
  if(start){teamDraft=G.team.slice();slot=0}
@@ -346,7 +382,14 @@ function team(start=true){
  panel('team','<div class="kicker">上 路　·　中 路　·　下 路</div><h2>调整阵容</h2><p>先点一路，再从下方选择守卫。</p><div class="slots">'+teamDraft.map((i,k)=>'<button class="slot '+(slot===k?'picked':'')+'" data-do="slot'+k+'">'+(i<0?'空位':'<img src="'+actor(i)+'" alt="">')+'<span>'+lanes[k]+(i>=0?' · '+names[i]:'')+'</span></button>').join('')+'</div><div class="castList">'+list.map(i=>'<button class="castBox '+(i===4?'alt ':'')+(teamDraft.includes(i)?'active':'')+'" data-do="pick'+i+'"><img src="'+face(i)+'" alt=""><span>'+names[i]+'</span></button>').join('')+'</div><div class="detail">'+(id<0?'选择已部署的守卫来换位':chars[id][2]+' · '+chars[id][3])+'</div>'+btn('lineup',staged?'确认换位':'确认阵容',true)+(staged?'':textBtn('manual','手动部署 · 90 张票开局'))+textBtn('info','查看技能'))
 }
 function select(){
- panel('select','<div class="kicker">今 夜 不 谢 幕</div><h2>剧院节目单</h2>'+[0,1,2].map((n)=>'<button class="banner" style="--pic:url('+art(['lead0','lead1','look3'][n])+')" data-do="night'+n+'"><div><b>'+(n<2?'0'+(n+1)+'　':'')+actNames[n]+'</b><small>'+(n===2?book.won[1]?'洛镜加入守卫阵容':'第二夜首胜后开放':book.won[n]?('已招募'+names[n+3]+'　'+'◆'.repeat(book.stars[n])):n?'洛镜 · 可直接试演':'沈绯 · 首胜加入')+'</small></div></button>').join('')+'<div class="pair">'+(book.won[0]?btn('story0','灯光间重温'):'')+(book.won[1]?btn('story1','镜中重温'):'')+'</div>'+'<button class="hallLink sub" data-do="hall">打开私人放映厅</button>'+btn('back','返回',true))
+ const banners=actNames.map((name,n)=>{
+  const info=n===2?(accessible(1)?'洛镜加入守卫阵容':'第二夜通关或跳过后开放'):
+   demo.active[n]?names[n+3]+' · 演示中':book.won[n]?('已招募'+names[n+3]+'　'+'◆'.repeat(book.stars[n])):n?'洛镜 · 可直接试演':'沈绯 · 首胜加入';
+  return '<button class="banner" style="--pic:url('+art(['lead0','lead1','look3'][n])+')" data-do="night'+n+'"><div><b>'+(n<2?'0'+(n+1)+'　':'')+name+'</b><small>'+info+'</small></div></button>'
+ }).join('');
+ const stories='<div class="pair">'+(accessible(0)?btn('story0','灯光间重温'):'')+(accessible(1)?btn('story1','镜中重温'):'')+'</div>';
+ const exitDemo=demo.active.some(Boolean)?'<button class="act sub leaveDemo" data-do="endDemo">结束演示 · 回到第一夜</button>':'';
+ panel('select','<div class="kicker">今 夜 不 谢 幕</div><h2>剧院节目单</h2>'+banners+stories+'<button class="hallLink sub" data-do="hall">打开私人放映厅</button>'+exitDemo+btn('back','返回',true))
 }
 function scene(kind,photo,html,extra=''){
  stopVoice();
@@ -354,11 +397,11 @@ function scene(kind,photo,html,extra=''){
 }
 function lost(){
  $('#lives').innerHTML=hearts();$('#lives')._html='';
- scene('lost',G.n===1?'emotes/large2':'emotes/large0','<div class="kicker">'+actNames[G.n]+'　/　第 '+(G.wave+1)+' 波</div><h2 class="big">灯光熄灭</h2><p>已击退 '+G.kills+' 位白面客。'+(G.wave===2?'首领越线会失去三颗心，集中追光掩护首领所在的一路。':'优先照顾快要越线的敌人。照满三秒再移灯，会触发原路的返场技。')+'</p>'+btn('again','原阵容重试',true)+btn('rearrange','调整阵容')+textBtn('select','选择夜场'));endLine(false)
+ scene('lost',G.n===1?'emotes/large2':'emotes/large0','<div class="kicker">'+actNames[G.n]+'　/　第 '+(G.wave+1)+' 波</div><h2 class="big">灯光熄灭</h2><p>已击退 '+G.kills+' 位白面客。'+(G.wave===2?'首领越线会失去三颗心，集中追光掩护首领所在的一路。':'优先照顾快要越线的敌人。照满三秒再移灯，会触发原路的返场技。')+'</p>'+btn('again','原阵容重试',true)+btn('rearrange','调整阵容')+'<div class="pair">'+textBtn('skipNight','跳过本关')+textBtn('select','选择夜场')+'</div>');endLine(false)
 }
 function win(){cue(2);
  const n=G.n,first=!book.won[n];
- if(n<2){book.won[n]=true;book.stars[n]=Math.max(book.stars[n],G.stars);save()}
+ if(n<2){demo.active[n]=false;saveDemo();book.won[n]=true;book.stars[n]=Math.max(book.stars[n],G.stars);save()}
  const title=n===2?'返场成功':names[n+3]+(first?'加入阵容':'再次谢幕');
  scene('win',n===1?'look3':'look1','<div class="kicker">'+actNames[n]+'　 '+('◆'.repeat(G.stars)+'◇'.repeat(3-G.stars))+'</div><h2 class="big">'+title+'</h2><p>击退 '+G.kills+' 人　·　返场 '+G.combos+' 次　·　剩余 '+G.life+' 颗心</p><p>'+(n===0?'“明天换我守在台下。现在，能为我留一盏灯吗？”':n===1?'“镜子记得今晚所有的光。你想知道我记住了什么吗？”':'“散场了。还想再看一次我们的演出吗？”')+'</p>'+(saved?'':'<small class="tiny">浏览器未开放存储，进度仅在本页有效。</small>')+(n<2?btn('story'+n,n?'走进化妆间':'赴约 · 最后一盏灯',true)+btn('next',n?'试用洛镜 · 自由返场':'带沈绯进入第二夜'):btn('again','再演一场',true))+btn('hall',n===2?'私人放映厅':(first?'新解锁 · ':'回看 · ')+(n===0?'四人影片':'洛镜影片')+'　›')+textBtn('select','选择夜场'));endLine(true)
 }
@@ -369,8 +412,8 @@ function story(n,answer=-1){
  const intro=first?(G.saved&&G.n===0?'“扇子刚合上，你就把灯移走了。这次能不能多看我一会儿？”':'“整晚都只看得见你那盏灯。现在，总算看见人了。”'):'“镜子里的我，和站在你面前的我。你猜，谁会先说想你？”';
  const dialog=first?['她把台灯转向你，自己坐到控制台边。','玻璃映出两个人的倒影。她轻声问，你点了点头。']:['她将水晶放进你掌心，把手轻轻覆上来。','她侧过脸去，镜子里的她却还在看你。'];
  const tail=first?['“轮到你了，说一句让我脸红的话。”','“靠近一点……刚才那句喜欢，只有你听得见。”']:['“猜对了。我练过很多次，见到你还是会紧张。”','“镜子只会学我。先想你的人，一直是我。”'];
- if(answer>=0){book.reply[n]=answer;save()}
- const finish=btn('after',n?(book.won[1]?'和洛镜一起返场':'前往第二夜'):'带沈绯进入第二夜',true)+textBtn('repeat','重新选择')+textBtn('select','节目单');
+ if(answer>=0){const log=progressFor(n);log.reply[n]=answer;saveLog(log)}
+ const finish=btn('after',n?(accessible(1)?'和洛镜一起返场':'前往第二夜'):'带沈绯进入第二夜',true)+textBtn('repeat','重新选择')+textBtn('select','节目单');
  scene('story',first?'room':'look3','<div class="kicker">'+names[n+3]+'　·　'+(first?'最后一盏灯':'镜中私语')+'</div><p class="speech">'+(answer<0?intro:tail[answer])+'</p>'+(answer<0?(first?'<input type="range" class="storyLight" min="0" max="100" value="65" aria-label="调节灯光"><small class="tiny">滑动推子调光，或直接选择</small>':'')+'<div class="pair">'+btn('choice0',first?'留着灯':'眼前的你',true)+btn('choice1',first?'慢慢调暗':'镜子里的你')+'</div>':'<p>'+dialog[answer]+'</p>'+finish),answer<0?'<button class="back" data-do="after">跳过 ›</button>':'');
  if(answer===1)modal.querySelector('.painting').classList.add('dimmed');
  const bar=$('.storyLight');if(bar){bar.oninput=()=>$('.painting').style.filter='brightness('+(0.36+bar.value/100)+')';bar.onchange=()=>story(0,bar.value<50?1:0)}
@@ -379,10 +422,12 @@ function dispatch(a){
  if(a==='back'){if(['play','break','ready'].includes(prev))close();else if(returnScene){mode=prev;modal.innerHTML=returnScene;bgm()}else reset(G.n);return}
  if(a.startsWith('slot')){slot=+a.slice(-1);team(false);return}
  if(a.startsWith('pick')){let i=+a.slice(-1),other=teamDraft.indexOf(i);if(other>=0)teamDraft[other]=teamDraft[slot];teamDraft[slot]=i;team(false);return}
- if(a.startsWith('night')){let n=+a.slice(-1);if(n===2&&!book.won[1]){$('[data-do="night2"] small').textContent='请先守住第二夜，招募洛镜';return}reset(n);return}
+ if(a.startsWith('night')){let n=+a.slice(-1);if(n===2&&!accessible(1)){$('[data-do="night2"] small').textContent='请先通过或跳过第二夜';return}reset(n);return}
  if(a.startsWith('story')){story(+a.slice(-1));return}
  if(a.startsWith('choice')){story(storyN,+a.slice(-1));return}
  switch(a){
+ case 'skipNight':skipNight();break;
+ case 'endDemo':leaveDemo();break;
  case 'hall':showLibrary(chief());break;
  case 'listen':if(!book.voice){book.voice=true;save();pause()}speakLine(chief(),chief()===3?'灯光师，听得见我吗？':'你听，镜子也有声音。',true);break;
  case 'talk':book.voice=!book.voice;save();pause();if(book.voice)speakLine(chief(),'语音已开启。',true);break;
@@ -404,10 +449,11 @@ function dispatch(a){
  case 'pause':pause();break;
  case 'audio':book.music=!book.music;if(!book.music)cues.forEach(c=>c.pause());save();pause();break;
  case 'next':reset(G.n+1);break;
- case 'after':reset(storyN&&book.won[1]?2:1);break;
+ case 'after':reset(storyN&&accessible(1)?2:1);break;
  case 'repeat':story(storyN);break;
  }
 }
+$('#skipNight').onclick=skipNight;
 $('#go').onclick=()=>{focus=-1;markLanes();mode==='ready'?begin():continueWave()};
 $('#speed').onclick=()=>{book.speed=book.speed===1?2:1;save();hud()};
 $('#team').onclick=()=>team();$('#chapter').onclick=select;$('#pause').onclick=pause;
@@ -429,12 +475,17 @@ for(let r=0;r<3;r++){
 function entry(){
  if(!hall.hidden)leaveLibrary(false);
  const hash=location.hash.slice(1);
- reset(hash==='night2'||hash==='story2'?1:hash==='encore'&&book.won[1]?2:0);
+ if(hash==='demo1'||hash==='demo2'){
+  reset(hash==='demo2'?1:0);
+  if(hash==='demo2')previewNight(0);
+  skipNight();return
+ }
+ reset(hash==='night2'||hash==='story2'?1:hash==='encore'&&accessible(1)?2:0);
  if(/^films(?:\/[0-4](?:\/(?:solo|interactive))?)?$/.test(hash)){
  const [,who,what]=hash.split('/');showLibrary(who?+who:3,what==='interactive'?1:0)
  }
  if(hash==='team')team();if(hash==='story1'||hash==='story2')story(Number(hash.at(-1))-1);
- if(hash==='select'||hash==='encore'&&!book.won[1])select()
+ if(hash==='select'||hash==='encore'&&!accessible(1))select()
 }
 window.addEventListener('hashchange',entry);
 window.addEventListener('keydown',e=>{
